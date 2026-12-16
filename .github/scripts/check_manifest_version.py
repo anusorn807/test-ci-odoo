@@ -77,7 +77,7 @@ def main(base, head):
             modules.setdefault(manifest, []).append(f)
 
     if not modules:
-        print("ไม่มี Odoo module ที่ถูกแก้ใน PR นี้")
+        print("No Odoo module changed in this PR")
         return 0
 
     for manifest, files in sorted(modules.items()):
@@ -85,17 +85,17 @@ def main(base, head):
         try:
             new_raw = read_version(head, manifest)
         except (ValueError, SyntaxError) as e:
-            err(manifest, f"อ่าน manifest ไม่ได้: {e}")
+            err(manifest, f"cannot read manifest: {e}")
             continue
         if not new_raw:
-            err(manifest, f"{module}: ไม่มี key 'version' ใน manifest")
+            err(manifest, f"{module}: no 'version' key in manifest")
             continue
         new = normalize(new_raw)
         if not VERSION_RE.match(new):
-            err(manifest, f"{module}: version '{new_raw}' รูปแบบไม่ถูกต้อง (เช่น {SERIES or '14.0'}.1.0.0)")
+            err(manifest, f"{module}: invalid version '{new_raw}' (expected e.g. {SERIES or '19.0'}.1.0.0)")
             continue
         if SERIES and not new.startswith(SERIES + "."):
-            err(manifest, f"{module}: version '{new_raw}' ต้องขึ้นต้นด้วย {SERIES}.")
+            err(manifest, f"{module}: version '{new_raw}' must start with {SERIES}.")
             continue
 
         old = None
@@ -106,11 +106,11 @@ def main(base, head):
             except (ValueError, SyntaxError):
                 old = None
         if old is None or not VERSION_RE.match(old):
-            print(f"OK  {module}: module ใหม่ / ไม่มี version เดิม -> {new}")
+            print(f"OK  {module}: new module / no previous version -> {new}")
             continue
         if as_tuple(new) <= as_tuple(old):
-            err(manifest, f"{module}: แก้ไข {len(files)} ไฟล์ แต่ version ไม่ได้ปรับขึ้น "
-                          f"(base {old} -> PR {new}) ต้องปรับ 'version' ให้สูงกว่า {old}")
+            err(manifest, f"{module}: {len(files)} file(s) changed but version was not raised "
+                          f"(base {old} -> PR {new}). Bump 'version' above {old}.")
         else:
             print(f"OK  {module}: {old} -> {new}")
 
