@@ -1,0 +1,97 @@
+name: Odoo PR Policy
+
+on:
+  pull_request:
+    branches: [master, developer]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: odoo-pr-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  branch-flow:
+    name: Branch flow (from master only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head (full history)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: pr
+
+      # Run the scripts from the TARGET branch, so a PR cannot weaken the check
+      # by editing the scripts it is being checked with.
+      - name: Checkout policy scripts from base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: policy
+          sparse-checkout: .github/scripts
+
+      # First install only: the base branch has no scripts yet, so fall back to
+      # the PR's copy. Once merged, the base copy is always used.
+      - name: Resolve policy scripts
+        run: |
+          if [ -f policy/.github/scripts/check_branch_flow.sh ]; then
+            echo "POLICY_DIR=$GITHUB_WORKSPACE/policy/.github/scripts" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Base branch has no policy scripts yet (first install) - using the PR's copy"
+            echo "POLICY_DIR=$GITHUB_WORKSPACE/pr/.github/scripts" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check branch flow
+        working-directory: pr
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MASTER_REF: origin/master
+          DEVELOPER_REF: origin/developer
+          # Branches allowed to come from developer (e.g. conflict-resolution
+          # branches into developer). Leave empty to allow none.
+          EXEMPT_REGEX: ""
+        run: bash "$POLICY_DIR/check_branch_flow.sh"
+
+  manifest-version:
+    name: Manifest version bumped
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head (full history)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          path: pr
+
+      - name: Checkout policy scripts from base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: policy
+          sparse-checkout: .github/scripts
+
+      # First install only: the base branch has no scripts yet, so fall back to
+      # the PR's copy. Once merged, the base copy is always used.
+      - name: Resolve policy scripts
+        run: |
+          if [ -f policy/.github/scripts/check_branch_flow.sh ]; then
+            echo "POLICY_DIR=$GITHUB_WORKSPACE/policy/.github/scripts" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Base branch has no policy scripts yet (first install) - using the PR's copy"
+            echo "POLICY_DIR=$GITHUB_WORKSPACE/pr/.github/scripts" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check every changed module bumps its version
+        working-directory: pr
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ODOO_SERIES: "19.0"
+          # Comma-separated globs that do NOT require a bump, e.g. "*.md,*.rst"
+          IGNORE_GLOBS: ""
+        run: python3 "$POLICY_DIR/check_manifest_version.py" "origin/$BASE_REF" "$HEAD_SHA"
