@@ -25,7 +25,7 @@ show()  { git log -1 --format='    %h %an: %s' "$1"; }
 
 for ref in "$MASTER_REF" "$DEVELOPER_REF" "$HEAD_SHA"; do
   if ! git rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
-    echo "::error title=Branch flow::ไม่พบ ref '$ref' (checkout ต้องใช้ fetch-depth: 0)"
+    echo "::error title=Branch flow::ref '$ref' not found (checkout needs fetch-depth: 0)"
     exit 2
   fi
 done
@@ -33,11 +33,11 @@ done
 # Rule 1 ------------------------------------------------------------------
 case "$HEAD_REF" in
   master|developer)
-    error "ห้ามเปิด PR จาก branch '$HEAD_REF' — ให้เปิด PR จาก feature branch ที่สร้างจาก master" ;;
+    error "'$HEAD_REF' cannot be the source of a PR. Open the PR from a feature branch cut from master." ;;
 esac
 
 if [[ -n "$EXEMPT_REGEX" && "$BASE_REF" == "${DEVELOPER_REF##*/}" && "$HEAD_REF" =~ $EXEMPT_REGEX ]]; then
-  echo "::warning title=Branch flow::'$HEAD_REF' ได้รับยกเว้น (EXEMPT_REGEX) — ข้ามกฎข้อ 2-3"
+  echo "::warning title=Branch flow::'$HEAD_REF' is exempt (EXEMPT_REGEX): skipping rules 2-3"
   exit "$fail"
 fi
 
@@ -46,8 +46,8 @@ dev_commits=$(comm -12 \
   <(git rev-list --first-parent "$MASTER_REF..$DEVELOPER_REF" | sort) \
   <(git rev-list "$MASTER_REF..$HEAD_SHA" | sort))
 if [[ -n "$dev_commits" ]]; then
-  error "branch นี้มี commit ของ developer ปนอยู่ (สร้างจาก developer หรือ merge developer เข้ามา) — ต้องสร้าง branch จาก master เท่านั้น"
-  echo "  commit ของ developer ที่พบ:"
+  error "This branch contains commits from developer (it was cut from developer, or developer was merged into it). Branches must be cut from master only."
+  echo "  developer commits found:"
   while read -r c; do show "$c"; done <<<"$dev_commits"
 fi
 
@@ -56,13 +56,13 @@ while read -r merge; do
   [[ -z "$merge" ]] && continue
   for parent in $(git rev-list --parents -n1 "$merge" | cut -d' ' -f3-); do
     if ! git merge-base --is-ancestor "$parent" "$MASTER_REF"; then
-      error "merge commit $(git log -1 --format='%h "%s"' "$merge") ดึง branch อื่นที่ไม่ใช่ master เข้ามา — ห้าม merge branch ของ developer ด้วยกันเอง (merge ได้จาก master เท่านั้น, ใช้ git pull --rebase)"
+      error "Merge commit $(git log -1 --format='%h "%s"' "$merge") brings in a branch other than master. Do not merge other developers' branches into yours; only master may be merged in (use git pull --rebase)."
       break
     fi
   done
 done <<<"$(git rev-list --merges "$MASTER_REF..$HEAD_SHA")"
 
 if [[ $fail -eq 0 ]]; then
-  echo "Branch flow OK: '${HEAD_REF:-$HEAD_SHA}' สร้างจาก master และไม่มี branch อื่นปน"
+  echo "Branch flow OK: '${HEAD_REF:-$HEAD_SHA}' is cut from master and contains no other branch"
 fi
 exit "$fail"
