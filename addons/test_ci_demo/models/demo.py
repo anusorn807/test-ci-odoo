@@ -6,3 +6,4 @@ class TestCiDemo(models.Model):
     _description = 'Test CI Demo'
 
     name = fields.Char(required=True)
+    note = fields.Text()
