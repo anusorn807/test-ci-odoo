@@ -1,3 +1,4 @@
+# Odoo PR policy: version bump + branch-from-master. See README.md.
 name: Odoo PR Policy
 
 on:
