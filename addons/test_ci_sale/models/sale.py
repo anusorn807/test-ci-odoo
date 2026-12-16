@@ -6,3 +6,4 @@ class TestCiSale(models.Model):
     _description = 'Test CI Sale'
 
     name = fields.Char(required=True)
+    amount = fields.Float()
