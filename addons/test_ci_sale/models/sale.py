@@ -7,3 +7,4 @@ class TestCiSale(models.Model):
 
     name = fields.Char(required=True)
     amount = fields.Float()
+    active = fields.Boolean(default=True)
